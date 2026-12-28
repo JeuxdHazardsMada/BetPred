@@ -1,103 +1,145 @@
 import { useEffect, useState } from 'react';
+import './step4.css';
 import {
   Activity, BarChart3, Bell, ChevronRight, CircleHelp, Database, Gauge,
   Globe2, LayoutDashboard, LockKeyhole, Menu, Plane, Radio, Settings,
-  ShieldCheck, Signal, TimerReset, X
+  ShieldCheck, TimerReset, X, RefreshCw
 } from 'lucide-react';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const providers = [
+  { id: 'SPRIBE', name: 'Aviator SPRIBE', short: 'SPRIBE', kind: 'engine' },
+  { id: 'STUDIO', name: 'Aviator Studio', short: 'STUDIO', kind: 'engine' }
+];
+const books = ['BET261', '1XBET', 'FLASHBET'];
+const icons = [LayoutDashboard, Gauge, TimerReset, Radio, Database, ShieldCheck];
 
 const dict = {
   fr: {
-    nav: ['Tableau de bord','Prédictions','Historique','Live monitor','Centre API','Administration'],
+    nav: ['Tableau de bord','Analyses','Historique','Live monitor','Centre API','Administration'],
     overline:'CENTRE DE CONTRÔLE', title:'Tableau de bord', hello:'Bienvenue sur votre espace d’analyse.',
-    api:'ÉTAT DES CONNEXIONS', waiting:'En attente', connected:'Connecté', noData:'Aucune donnée reçue',
-    noDataText:'Connectez une source autorisée pour afficher les rounds réels et lancer les analyses statistiques.',
+    waiting:'En attente', connected:'Connecté', noData:'Aucune donnée authentique',
+    noDataText:'Les modules SPRIBE et STUDIO sont prêts. Les données apparaîtront après activation d’une API officielle autorisée.',
     games:'MOTEURS DE JEU', books:'PLATEFORMES', quick:'ACCÈS RAPIDE',
-    prediction:'Prédictions', predictionText:'Consultez les estimations statistiques lorsqu’une source de résultats authentiques sera connectée.',
-    history:'Historique', historyText:'Les rounds vérifiés apparaîtront ici après connexion.',
-    live:'Live monitor', liveText:'Le suivi en temps réel est indisponible tant que le flux officiel n’est pas configuré.',
-    apiTitle:'Centre API', apiText:'État des connecteurs et préparation des intégrations.',
-    admin:'Administration', adminText:'Espace réservé aux administrateurs. L’authentification et les rôles seront activés dans une étape dédiée.',
-    disclaimer:'Aucune estimation ne garantit le prochain multiplicateur. Les historiques ne permettent pas de connaître avec certitude le résultat futur.',
-    empty:'En attente de données authentiques', configure:'Configuration requise', source:'Source', type:'Type', state:'État',
-    engine:'Moteur de jeu', bookmaker:'Bookmaker', pending:'En attente d’API', notConnected:'Non connecté',
-    noSignals:'Aucun signal disponible', noSignalsText:'Les signaux ne seront calculés qu’à partir de résultats authentiques, horodatés et validés.',
-    rounds:'Rounds enregistrés', accuracy:'Précision mesurée', last:'Dernier round', unavailable:'Non disponible',
-    adminGate:'Accès administrateur', adminGateText:'La connexion administrateur n’est pas encore configurée. Aucun contrôle sensible n’est exposé dans cette version.',
-    menu:'Menu', online:'Interface prête', version:'VERSION 0.2.0', search:'Rechercher',
+    prediction:'Analyses statistiques', predictionText:'Analyse descriptive des rounds vérifiés. Aucun résultat futur ne peut être garanti.',
+    history:'Historique des rounds', historyText:'Rounds vérifiés enregistrés depuis les sources connectées.',
+    live:'Live monitor', liveText:'Le flux temps réel sera disponible après configuration du connecteur officiel.',
+    apiTitle:'Centre API', apiText:'État des connecteurs et des services.',
+    admin:'Administration', adminText:'Espace réservé aux administrateurs.',
+    disclaimer:'Les multiplicateurs passés ne permettent pas de prédire avec certitude le prochain round. Aucune garantie de gain.',
+    empty:'Aucun round vérifié', configure:'Configuration requise', source:'Source', type:'Type', state:'État',
+    engine:'Moteur de jeu', bookmaker:'Bookmaker', pending:'API en attente', notConnected:'Non connecté',
+    noSignals:'Aucune analyse disponible', noSignalsText:'Les statistiques seront calculées uniquement à partir de rounds authentiques validés.',
+    rounds:'Rounds enregistrés', average:'Multiplicateur moyen', last:'Dernier round', unavailable:'Non disponible',
+    adminGate:'Accès administrateur', adminGateText:'L’authentification administrateur sera configurée dans une étape dédiée.',
+    menu:'Menu', online:'Interface prête', version:'VERSION 0.4.0', search:'Rechercher',
+    choose:'Choisir un moteur', refresh:'Actualiser', sample:'Échantillon', avg:'Moyenne', bands:'Répartition historique',
+    date:'Date / heure', multiplier:'Multiplicateur', round:'ID du round', validation:'Validation',
+    backend:'Backend', apiStatus:'Statut API', pendingData:'En attente des données officielles',
+    unavailableApi:'API non configurée', noDb:'Service de base de données non configuré',
+    noDataStats:'Pas encore de données statistiques vérifiées.',
+    disclaimerStats:'Ces chiffres décrivent uniquement les rounds passés.'
   },
   mg: {
-    nav: ['Dashboard','Predictions','Historique','Live monitor','Foibe API','Administration'],
+    nav: ['Dashboard','Analyse statistique','Historique','Live monitor','Foibe API','Administration'],
     overline:'FOIBE FITANTANANA', title:'Dashboard', hello:'Tongasoa eto amin’ny sehatra fandinihana.',
-    api:'SATA CONNEXIONS', waiting:'Miandry', connected:'Mifandray', noData:'Tsy mbola misy données',
-    noDataText:'Ampifandraiso ny source nahazoana alalana mba hanehoana rounds tena izy sy hanaovana analyse statistique.',
+    waiting:'Miandry', connected:'Mifandray', noData:'Tsy mbola misy données voamarina',
+    noDataText:'Vonona ny modules SPRIBE sy STUDIO. Hiseho ny données rehefa ampandehanana ny API ofisialy nahazoana alalana.',
     games:'MOTEURS DE JEU', books:'PLATEFORMES', quick:'FANDEHANA HAINGANA',
-    prediction:'Predictions', predictionText:'Hiseho eto ny estimation statistique rehefa mifandray ny source de résultats tena izy.',
-    history:'Historique', historyText:'Hiseho eto ny rounds voamarina rehefa vita ny connexion.',
-    live:'Live monitor', liveText:'Tsy mbola mandeha ny suivi en temps réel raha tsy voarindra ny flux officiel.',
-    apiTitle:'Foibe API', apiText:'Satan’ny connecteurs sy fanomanana intégrations.',
-    admin:'Administration', adminText:'Ho an’ny administrateur ihany. Hapetraka amin’ny dingana manokana ny authentification sy rôles.',
-    disclaimer:'Tsy misy estimation afaka miantoka ny multiplicateur manaraka. Tsy ahafantarana mialoha amin’ny antoka ny vokatra ho avy ny historique.',
-    empty:'Miandry données tena izy', configure:'Mbola mila configuration', source:'Source', type:'Karazana', state:'Sata',
+    prediction:'Analyse statistique', predictionText:'Famakafakana ireo rounds voamarina ihany. Tsy misy antoka momba ny vokatra manaraka.',
+    history:'Historique des rounds', historyText:'Ireo rounds voamarina voatahiry avy amin’ny source mifandray.',
+    live:'Live monitor', liveText:'Ho azo ampiasaina ny flux temps réel rehefa voarindra ny connecteur officiel.',
+    apiTitle:'Foibe API', apiText:'Satan’ny connecteurs sy services.',
+    admin:'Administration', adminText:'Sehatra natokana ho an’ny administrateur.',
+    disclaimer:'Tsy ahafahana maminavina amin’ny antoka ny round manaraka ny multiplicateurs taloha. Tsy misy antoka hahazoana vola.',
+    empty:'Tsy mbola misy round voamarina', configure:'Mbola mila configuration', source:'Source', type:'Karazana', state:'Sata',
     engine:'Moteur de jeu', bookmaker:'Bookmaker', pending:'Miandry API', notConnected:'Tsy mifandray',
-    noSignals:'Tsy mbola misy signal', noSignalsText:'Ny signal dia kajiana avy amin’ny résultats tena izy, misy ora ary voamarina ihany.',
-    rounds:'Rounds voatahiry', accuracy:'Précision voarefy', last:'Round farany', unavailable:'Tsy misy',
-    adminGate:'Fidirana administrateur', adminGateText:'Tsy mbola voarindra ny connexion administrateur. Tsy misy contrôle sensible aseho amin’ity version ity.',
-    menu:'Menu', online:'Vonona ny interface', version:'VERSION 0.2.0', search:'Hikaroka',
+    noSignals:'Tsy mbola misy analyse', noSignalsText:'Kajiana avy amin’ny rounds tena izy sy voamarina ihany ny statistika.',
+    rounds:'Rounds voatahiry', average:'Multiplicateur moyen', last:'Round farany', unavailable:'Tsy misy',
+    adminGate:'Fidirana administrateur', adminGateText:'Hapetraka amin’ny dingana manokana ny authentification administrateur.',
+    menu:'Menu', online:'Vonona ny interface', version:'VERSION 0.4.0', search:'Hikaroka',
+    choose:'Misafidiana moteur', refresh:'Havaozy', sample:'Isan’ny données', avg:'Moyenne', bands:'Fizarana historique',
+    date:'Daty / ora', multiplier:'Multiplicateur', round:'ID round', validation:'Fanamarinana',
+    backend:'Backend', apiStatus:'Sata API', pendingData:'Miandry données ofisialy',
+    unavailableApi:'Tsy mbola voarindra ny API', noDb:'Tsy mbola voarindra ny base de données',
+    noDataStats:'Tsy mbola misy statistika avy amin’ny données voamarina.',
+    disclaimerStats:'Ireo tarehimarika ireo dia mamaritra ny rounds efa lasa ihany.'
   }
 };
 
-const sources = [
-  {id:'spribe',name:'SPRIBE',kind:'engine'},
-  {id:'studio',name:'STUDIO',kind:'engine'},
-  {id:'bet261',name:'BET261',kind:'bookmaker'},
-  {id:'1xbet',name:'1XBET',kind:'bookmaker'},
-  {id:'flashbet',name:'FLASHBET',kind:'bookmaker'}
-];
-const icons = [LayoutDashboard, Gauge, TimerReset, Radio, Database, ShieldCheck];
+async function api(path) {
+  const response = await fetch(`${API_BASE}${path}`);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+  return body;
+}
 
 export default function App() {
-  const [lang,setLang] = useState('fr');
-  const [page,setPage] = useState(0);
-  const [mobile,setMobile] = useState(false);
-  const [health,setHealth] = useState('checking');
-  const [connectorData,setConnectorData] = useState([]);
+  const [lang, setLang] = useState('fr');
+  const [page, setPage] = useState(0);
+  const [mobile, setMobile] = useState(false);
+  const [health, setHealth] = useState('checking');
+  const [providerData, setProviderData] = useState([]);
+  const [selected, setSelected] = useState('SPRIBE');
+  const [rounds, setRounds] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [apiError, setApiError] = useState('');
+  const [loading, setLoading] = useState(false);
   const t = dict[lang];
 
-  useEffect(() => {
-    let active = true;
-    fetch('http://localhost:4000/api/health')
-      .then(r => { if(!r.ok) throw new Error('offline'); return r.json(); })
-      .then(() => { if(active) setHealth('ready'); })
-      .catch(() => { if(active) setHealth('unavailable'); });
-    fetch('http://localhost:4000/api/connectors')
-      .then(r => r.ok ? r.json() : [])
-      .then(data => { if(active && Array.isArray(data)) setConnectorData(data); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
+  const loadBase = async () => {
+    try {
+      await api('/api/health');
+      setHealth('ready');
+    } catch { setHealth('unavailable'); }
+    try {
+      const result = await api('/api/providers');
+      setProviderData(result.providers || []);
+    } catch (e) { setApiError(e.message); }
+  };
+
+  const loadProviderData = async (id = selected) => {
+    setLoading(true);
+    setApiError('');
+    try {
+      const [r, s] = await Promise.all([
+        api(`/api/rounds?provider=${id}&limit=50`),
+        api(`/api/stats?provider=${id}`)
+      ]);
+      setRounds(r.data || []);
+      setStats(s.statistics || null);
+      if (s.message) setApiError(s.message);
+    } catch (e) {
+      setRounds([]);
+      setStats(null);
+      setApiError(e.message);
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { loadBase(); }, []);
+  useEffect(() => { if (page === 1 || page === 2) loadProviderData(selected); }, [page, selected]);
 
   const nav = (index) => { setPage(index); setMobile(false); };
   const title = t.nav[page];
-  const Status = ({children}) => <span className="pill pending"><i/>{children}</span>;
+  const statusFor = id => providerData.find(p => p.id === id)?.status || 'awaiting_official_api';
 
   return <div className="appFrame">
-    <aside className={`sidebar ${mobile?'show':''}`}>
-      <div className="sideBrand"><span className="brandMark"><Plane size={19}/></span><span>AVIATOR <b>PRO</b></span><button className="closeMenu" onClick={()=>setMobile(false)}><X size={18}/></button></div>
+    <aside className={`sidebar ${mobile ? 'show' : ''}`}>
+      <div className="sideBrand"><span className="brandMark"><Plane size={19}/></span><span>AVIATOR <b>PRO</b></span><button className="closeMenu" onClick={() => setMobile(false)}><X size={18}/></button></div>
       <div className="sideLabel">{t.menu}</div>
-      <nav>{t.nav.map((item,i)=>{const Icon=icons[i];return <button key={item} className={`navItem ${page===i?'active':''}`} onClick={()=>nav(i)}><Icon size={17}/><span>{item}</span>{page===i&&<ChevronRight size={15}/>}</button>})}</nav>
+      <nav>{t.nav.map((item, i) => { const Icon = icons[i]; return <button key={item} className={`navItem ${page === i ? 'active' : ''}`} onClick={() => nav(i)}><Icon size={17}/><span>{item}</span>{page === i && <ChevronRight size={15}/>}</button>; })}</nav>
       <div className="sideBottom"><div className="sideSecure"><ShieldCheck size={17}/><span>Secure workspace<small>API-first architecture</small></span></div><small className="version">{t.version}</small></div>
     </aside>
-    {mobile&&<button className="scrim" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
+    {mobile && <button className="scrim" onClick={() => setMobile(false)} aria-label="Close menu"/>}
     <main className="mainArea">
-      <header className="mainTop"><button className="hamb" onClick={()=>setMobile(true)}><Menu/></button><div className="crumb">AVIATOR PRO <span>/</span> {title.toUpperCase()}</div><div className="topActions"><span className="topStatus"><i/>{t.online}</span><button className="langSwitch" onClick={()=>setLang(lang==='fr'?'mg':'fr')}><Globe2 size={15}/>{lang.toUpperCase()}</button><div className="avatar">AP</div></div></header>
+      <header className="mainTop"><button className="hamb" onClick={() => setMobile(true)}><Menu/></button><div className="crumb">AVIATOR PRO <span>/</span> {title.toUpperCase()}</div><div className="topActions"><span className="topStatus"><i/>{t.online}</span><button className="langSwitch" onClick={() => setLang(lang === 'fr' ? 'mg' : 'fr')}><Globe2 size={15}/>{lang.toUpperCase()}</button><div className="avatar">AP</div></div></header>
       <div className="content">
-        <div className="pageHead"><div><div className="overline">{t.overline}</div><h1>{page===0?t.title:title}</h1><p>{page===0?t.hello:sectionDescription(page,t)}</p></div><div className="headDate"><span>ENVIRONMENT</span><b>API READY · PENDING DATA</b></div></div>
-        {page===0 ? <Dashboard t={t} nav={nav} connectorData={connectorData} health={health}/> :
-          page===1 ? <Predictions t={t}/> :
-          page===2 ? <History t={t}/> :
-          page===3 ? <Live t={t}/> :
-          page===4 ? <ApiCenter t={t} connectorData={connectorData} health={health}/> :
-          <Admin t={t}/>}
+        <div className="pageHead"><div><div className="overline">{t.overline}</div><h1>{page === 0 ? t.title : title}</h1><p>{[t.hello,t.predictionText,t.historyText,t.liveText,t.apiText,t.adminText][page]}</p></div><div className="headDate"><span>{t.backend.toUpperCase()}</span><b>{health === 'ready' ? 'ONLINE' : health === 'checking' ? 'CHECKING' : 'OFFLINE'}</b></div></div>
+        {page === 0 ? <Dashboard t={t} nav={nav} health={health} statusFor={statusFor}/> :
+          page === 1 ? <Analysis t={t} selected={selected} setSelected={setSelected} stats={stats} loading={loading} error={apiError} refresh={loadProviderData}/> :
+          page === 2 ? <History t={t} selected={selected} setSelected={setSelected} rounds={rounds} loading={loading} error={apiError} refresh={loadProviderData}/> :
+          page === 3 ? <Live t={t}/> :
+          page === 4 ? <ApiCenter t={t} health={health} statusFor={statusFor}/> : <Admin t={t}/>}
         <div className="disclaimer"><CircleHelp size={16}/><span>{t.disclaimer}</span></div>
         <footer className="mainFooter">AVIATOR PREDICTOR PRO <span>•</span> {t.version} <span>•</span> DATA INTEGRITY FIRST</footer>
       </div>
@@ -105,25 +147,34 @@ export default function App() {
   </div>;
 }
 
-function sectionDescription(i,t){return [t.hello,t.predictionText,t.historyText,t.liveText,t.apiText,t.adminText][i];}
-function Dashboard({t,nav,connectorData,health}) {
-  const engines = sources.filter(s=>s.kind==='engine');
-  const books = sources.filter(s=>s.kind==='bookmaker');
-  const sourceStatus = (id) => connectorData.find(x=>x.id===id)?.status || 'pending';
+function Status({children}) { return <span className="pill pending"><i/>{children}</span>; }
+function Metric({icon: Icon, label, value, note}) { return <div className="metric"><div className="metricTop"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{note}</small></div>; }
+function PanelTitle({title, action}) { return <div className="panelTitle"><h3>{title}</h3><span>{action}</span></div>; }
+function Dashboard({t, nav, health, statusFor}) {
   return <>
-    <div className="heroPanel"><div className="heroOrb"><Plane size={34}/></div><div className="heroCopy"><div className="overline gold">AVIATOR DATA INTELLIGENCE</div><h2>{t.noData}</h2><p>{t.noDataText}</p><div className="heroTags"><span><i/> {health==='ready'?'BACKEND ONLINE':'BACKEND À VÉRIFIER'}</span><span><LockKeyhole size={12}/> SECURE CONNECTORS</span></div></div><div className="heroNumber">01<span>/05 SOURCES</span></div></div>
-    <div className="metricGrid"><Metric icon={Activity} label={t.rounds} value="—" note={t.unavailable}/><Metric icon={BarChart3} label={t.accuracy} value="—" note={t.unavailable}/><Metric icon={TimerReset} label={t.last} value="—" note={t.unavailable}/></div>
-    <div className="twoCols"><section className="panel"><PanelTitle title={t.games} action="2 MODULES"/>{engines.map(s=><SourceRow key={s.id} name={s.name} kind={t.engine} state={sourceStatus(s.id)} t={t}/>)}</section><section className="panel"><PanelTitle title={t.books} action="3 SOURCES"/>{books.map(s=><SourceRow key={s.id} name={s.name} kind={t.bookmaker} state={sourceStatus(s.id)} t={t}/>)}</section></div>
-    <section className="panel quickPanel"><PanelTitle title={t.quick} action="NAVIGATION"/><div className="quickLinks"><Quick icon={Gauge} title={t.prediction} onClick={()=>nav(1)}/><Quick icon={TimerReset} title={t.history} onClick={()=>nav(2)}/><Quick icon={Radio} title={t.live} onClick={()=>nav(3)}/><Quick icon={Database} title={t.api} onClick={()=>nav(4)}/></div></section>
+    <div className="heroPanel"><div className="heroOrb"><Plane size={34}/></div><div className="heroCopy"><div className="overline gold">AVIATOR DATA INTELLIGENCE</div><h2>{t.noData}</h2><p>{t.noDataText}</p><div className="heroTags"><span><i/> {health === 'ready' ? 'BACKEND ONLINE' : 'BACKEND À VÉRIFIER'}</span><span><LockKeyhole size={12}/> SECURE CONNECTORS</span></div></div><div className="heroNumber">02<span>/02 ENGINES</span></div></div>
+    <div className="metricGrid"><Metric icon={Activity} label={t.rounds} value="—" note={t.unavailable}/><Metric icon={BarChart3} label={t.average} value="—" note={t.unavailable}/><Metric icon={TimerReset} label={t.last} value="—" note={t.unavailable}/></div>
+    <div className="twoCols"><section className="panel"><PanelTitle title={t.games} action="2 MODULES"/>{providers.map(p => <div className="sourceRow" key={p.id}><div className="sourceLogo">{p.short.slice(0,2)}</div><div className="sourceName"><b>{p.name}</b><small>{t.engine}</small></div><Status>{statusFor(p.id) === 'connected' ? t.connected : t.pending}</Status></div>)}</section><section className="panel"><PanelTitle title={t.books} action="3 SOURCES"/>{books.map(b => <div className="sourceRow" key={b}><div className="sourceLogo">{b.slice(0,2)}</div><div className="sourceName"><b>{b}</b><small>{t.bookmaker}</small></div><Status>{t.pending}</Status></div>)}</section></div>
+    <section className="panel quickPanel"><PanelTitle title={t.quick} action="NAVIGATION"/><div className="quickLinks"><Quick icon={Gauge} title={t.prediction} onClick={() => nav(1)}/><Quick icon={TimerReset} title={t.history} onClick={() => nav(2)}/><Quick icon={Radio} title={t.live} onClick={() => nav(3)}/><Quick icon={Database} title={t.apiTitle} onClick={() => nav(4)}/></div></section>
   </>;
 }
-function Metric({icon:Icon,label,value,note}){return <div className="metric"><div className="metricTop"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{note}</small></div>}
-function PanelTitle({title,action}){return <div className="panelTitle"><h3>{title}</h3><span>{action}</span></div>}
-function SourceRow({name,kind,t,state}){return <div className="sourceRow"><div className="sourceLogo">{name.slice(0,2)}</div><div className="sourceName"><b>{name}</b><small>{kind}</small></div><Status>{state==='connected'?t.connected:t.pending}</Status></div>}
-function Quick({icon:Icon,title,onClick}){return <button className="quickLink" onClick={onClick}><span><Icon size={18}/></span><b>{title}</b><ChevronRight size={15}/></button>}
-function EmptyState({icon:Icon,title,text}){return <div className="emptyState"><div className="emptyIcon"><Icon size={25}/></div><h3>{title}</h3><p>{text}</p><span><i/> SOURCE API NON CONNECTÉE</span></div>}
-function Predictions({t}){return <><div className="metricGrid"><Metric icon={Gauge} label="SPRIBE" value="—" note={t.pending}/><Metric icon={Plane} label="STUDIO" value="—" note={t.pending}/><Metric icon={Activity} label={t.state} value="WAIT" note={t.noData}/></div><section className="panel largePanel"><PanelTitle title={t.prediction} action="LIVE SIGNALS"/><EmptyState icon={Gauge} title={t.noSignals} text={t.noSignalsText}/></section></>}
-function History({t}){return <section className="panel largePanel"><PanelTitle title={t.history} action="0 ROUNDS"/><div className="tableHead"><span>ROUND ID</span><span>ENGINE</span><span>MULTIPLIER</span><span>DATE / TIME</span><span>VALIDATION</span></div><EmptyState icon={TimerReset} title={t.empty} text={t.historyText}/></section>}
-function Live({t}){return <section className="panel largePanel"><PanelTitle title={t.live} action="WEBSOCKET · PENDING"/><div className="liveStage"><div className="radar"><div/><div/><Plane size={28}/></div><h2>LIVE MONITOR</h2><p>{t.liveText}</p><Status>{t.notConnected}</Status></div></section>}
-function ApiCenter({t,connectorData,health}){return <section className="panel largePanel"><PanelTitle title={t.apiTitle} action="5 CONNECTORS"/><div className="apiSummary"><div><span>BACKEND</span><b>{health==='ready'?'ONLINE':'À VÉRIFIER'}</b></div><div><span>CONNECTEURS ACTIFS</span><b>{connectorData.filter(x=>x.status==='connected').length} / 5</b></div><div><span>CLÉS API</span><b>NON CONFIGURÉES</b></div></div><div className="tableHead apiTable"><span>{t.source}</span><span>{t.type}</span><span>{t.state}</span><span>CONFIGURATION</span></div>{sources.map(s=><div className="apiRow" key={s.id}><b>{s.name}</b><span>{s.kind==='engine'?t.engine:t.bookmaker}</span><Status>{t.pending}</Status><span className="muted">{t.configure}</span></div>)}</section>}
-function Admin({t}){return <section className="panel largePanel"><PanelTitle title={t.admin} action="ROLE PROTECTED"/><EmptyState icon={ShieldCheck} title={t.adminGate} text={t.adminGateText}/></section>}
+function Quick({icon: Icon, title, onClick}) { return <button className="quickLink" onClick={onClick}><span><Icon size={18}/></span><b>{title}</b><ChevronRight size={15}/></button>; }
+function EngineSelect({selected, setSelected}) { return <select className="engineSelect" value={selected} onChange={e => setSelected(e.target.value)}><option value="SPRIBE">Aviator SPRIBE</option><option value="STUDIO">Aviator Studio</option></select>; }
+function Analysis({t, selected, setSelected, stats, loading, error, refresh}) {
+  const bands = stats?.bands ? Object.entries(stats.bands) : [];
+  return <section className="panel largePanel"><PanelTitle title={t.prediction} action="HISTORICAL DATA ONLY"/>
+    <div className="dataToolbar"><EngineSelect selected={selected} setSelected={setSelected}/><button className="refreshBtn" onClick={() => refresh(selected)} disabled={loading}><RefreshCw size={15}/>{loading ? '...' : t.refresh}</button></div>
+    {error && <p className="apiNotice">{error}</p>}
+    {stats ? <><div className="metricGrid"><Metric icon={Database} label={t.sample} value={stats ? String(stats.sampleSize ?? '—') : '—'} note="VERIFIED ROUNDS"/><Metric icon={Gauge} label={t.avg} value={`${stats.averageMultiplier}x`} note={selected}/></div><h3 className="subHeading">{t.bands}</h3><div className="bandList">{bands.map(([key, item]) => <div className="bandRow" key={key}><span>{key}</span><div className="bandTrack"><i style={{width:`${item.percentage}%`}}/></div><b>{item.percentage}%</b><small>{item.count}</small></div>)}</div></> : <div className="emptyState"><div className="emptyIcon"><BarChart3 size={25}/></div><h3>{t.noSignals}</h3><p>{error || t.noDataStats}</p><span><i/> {t.pendingData}</span></div>}
+    <p className="smallDisclaimer">{t.disclaimerStats}</p>
+  </section>;
+}
+function History({t, selected, setSelected, rounds, loading, error, refresh}) {
+  return <section className="panel largePanel"><PanelTitle title={t.history} action={`${rounds.length} ROUNDS`}/><div className="dataToolbar"><EngineSelect selected={selected} setSelected={setSelected}/><button className="refreshBtn" onClick={() => refresh(selected)} disabled={loading}><RefreshCw size={15}/>{loading ? '...' : t.refresh}</button></div>{error && <p className="apiNotice">{error}</p>}
+    <div className="tableHead historyTable"><span>{t.round}</span><span>{t.multiplier}</span><span>{t.date}</span><span>{t.validation}</span></div>
+    {rounds.length ? rounds.map(row => <div className="historyRow" key={`${row.provider}-${row.external_id}`}><span>{row.external_id}</span><b>{Number(row.multiplier).toFixed(2)}x</b><span>{new Date(row.played_at).toLocaleString()}</span><span className="verified">VERIFIED</span></div>) : <div className="emptyState"><div className="emptyIcon"><TimerReset size={25}/></div><h3>{t.empty}</h3><p>{error || t.historyText}</p><span><i/> {loading ? 'LOADING' : t.pendingData}</span></div>}
+  </section>;
+}
+function Live({t}) { return <section className="panel largePanel"><PanelTitle title={t.live} action="WEBSOCKET · PENDING"/><div className="liveStage"><div className="radar"><div/><div/><Plane size={28}/></div><h2>LIVE MONITOR</h2><p>{t.liveText}</p><Status>{t.notConnected}</Status></div></section>; }
+function ApiCenter({t, health, statusFor}) { return <section className="panel largePanel"><PanelTitle title={t.apiTitle} action="PROVIDER STATUS"/><div className="apiSummary"><div><span>BACKEND</span><b>{health === 'ready' ? 'ONLINE' : 'OFFLINE'}</b></div><div><span>SPRIBE</span><b>{statusFor('SPRIBE')}</b></div><div><span>STUDIO</span><b>{statusFor('STUDIO')}</b></div></div><div className="apiNotice">{t.unavailableApi}. {t.pendingData}.</div></section>; }
+function Admin({t}) { return <section className="panel largePanel"><PanelTitle title={t.admin} action="ROLE PROTECTED"/><div className="emptyState"><div className="emptyIcon"><ShieldCheck size={25}/></div><h3>{t.adminGate}</h3><p>{t.adminGateText}</p></div></section>; }
