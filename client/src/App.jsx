@@ -90,6 +90,7 @@ export default function App() {
   const [apiError, setApiError] = useState('');
   const [loading, setLoading] = useState(false);
   const [session, setSession] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [authMode, setAuthMode] = useState('signin');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -139,8 +140,11 @@ export default function App() {
   useEffect(() => { loadBase(); }, []);
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => setSession(data.session));
-    const {data: listener} = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    supabase.auth.getSession()
+      .then(({ data, error }) => { if (error) throw error; setSession(data.session); })
+      .catch(() => setSession(null))
+      .finally(() => setAuthChecking(false));
+    const {data: listener} = supabase.auth.onAuthStateChange((_event, next) => { setSession(next); setAuthChecking(false); });
     return () => listener.subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -149,7 +153,15 @@ export default function App() {
     Promise.all([
       supabase.from('user_memberships').select('plan,status,starts_at,expires_at').eq('user_id', session.user.id).maybeSingle(),
       supabase.from('premium_payment_requests').select('id,method,amount,currency,transaction_reference,status,created_at').eq('user_id', session.user.id).order('created_at', {ascending:false}).limit(10)
-    ]).then(([m,p]) => { if (!alive) return; setMembership(m.error ? null : m.data); setPaymentRequests(p.error ? [] : (p.data || [])); setMembershipLoading(false); });
+    ]).then(([m,p]) => {
+      if (!alive) return;
+      setMembership(m.error ? null : m.data);
+      setPaymentRequests(p.error ? [] : (p.data || []));
+    }).catch(() => {
+      if (!alive) return;
+      setMembership(null);
+      setPaymentRequests([]);
+    }).finally(() => { if (alive) setMembershipLoading(false); });
     return () => { alive = false; };
   }, [session]);
   useEffect(() => { if (page === 1 || page === 2) loadProviderData(selected); }, [page, selected]);
@@ -175,6 +187,7 @@ export default function App() {
   const submitPaymentRequest = async (event) => {
     event.preventDefault(); setPaymentBusy(true); setPaymentError(''); setPaymentMessage('');
     try {
+      if (!supabase || !session?.user?.id) throw new Error(lang === 'mg' ? 'Mila miditra amin’ny kaontinao aloha.' : 'Veuillez vous connecter avant de continuer.');
       const amount = Number(paymentAmount);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error(lang === 'mg' ? 'Ampidiro ny vola marina.' : 'Saisissez un montant valide.');
       if (!paymentReference.trim()) throw new Error(lang === 'mg' ? 'Ilaina ny référence transaction.' : 'La référence de transaction est obligatoire.');
@@ -188,6 +201,7 @@ export default function App() {
     finally { setPaymentBusy(false); }
   };
   const title = t.nav[page];
+  if (authChecking) return <main className="authShell"><section className="authCard authLoading"><div className="authBrand"><span className="brandMark"><Plane size={20}/></span><span>AVIATOR <b>PRO</b></span></div><p>Vérification de la session sécurisée…</p></section></main>;
   if (!session) return <AuthScreen lang={lang} setLang={setLang} mode={authMode} setMode={setAuthMode} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} busy={authBusy} message={authMessage} error={authError} onSubmit={submitAuth} configured={isSupabaseConfigured}/>;
   const statusFor = id => providerData.find(p => p.id === id)?.status || 'awaiting_official_api';
 
@@ -202,7 +216,7 @@ export default function App() {
     <main className="mainArea">
       <header className="mainTop"><button className="hamb" onClick={() => setMobile(true)}><Menu/></button><div className="crumb">AVIATOR PRO <span>/</span> {title.toUpperCase()}</div><div className="topActions"><span className="topStatus"><i/>{t.online}</span><button className="langSwitch" onClick={() => setLang(lang === 'fr' ? 'mg' : 'fr')}><Globe2 size={15}/>{lang.toUpperCase()}</button><button className="accountChip" onClick={signOut} title="Déconnexion">{session.user.email?.slice(0,2).toUpperCase() || 'U'} · Déconnexion</button></div></header>
       <div className="content">
-        <div className="pageHead"><div><div className="overline">{t.overline}</div><h1>{page === 0 ? t.title : title}</h1><p>{[t.hello,t.predictionText,t.historyText,t.liveText,t.apiText,t.adminText][page]}</p></div><div className="headDate"><span>{t.backend.toUpperCase()}</span><b>{health === 'ready' ? 'ONLINE' : health === 'checking' ? 'CHECKING' : 'OFFLINE'}</b></div></div>
+        <div className="pageHead"><div><div className="overline">{t.overline}</div><h1>{page === 0 ? t.title : title}</h1><p>{[t.hello,t.predictionText,t.historyText,t.liveText,t.apiText,t.adminText,t.membershipText][page] || t.hello}</p></div><div className="headDate"><span>{t.backend.toUpperCase()}</span><b>{health === 'ready' ? 'ONLINE' : health === 'checking' ? 'CHECKING' : 'OFFLINE'}</b></div></div>
         {page === 0 ? <Dashboard t={t} nav={nav} health={health} statusFor={statusFor}/> :
           page === 1 ? <Analysis t={t} selected={selected} setSelected={setSelected} stats={stats} loading={loading} error={apiError} refresh={loadProviderData}/> :
           page === 2 ? <History t={t} selected={selected} setSelected={setSelected} rounds={rounds} loading={loading} error={apiError} refresh={loadProviderData}/> :
