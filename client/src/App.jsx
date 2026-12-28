@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import './step6.css';
-import './step7.css';
 import './step4.css';
 import {
   Activity, BarChart3, Bell, ChevronRight, CircleHelp, Database, Gauge, Crown,
@@ -99,6 +98,13 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [membership, setMembership] = useState(null);
   const [membershipLoading, setMembershipLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('MVola');
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState('');
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentRequests, setPaymentRequests] = useState([]);
   const t = dict[lang];
 
   const loadBase = async () => {
@@ -140,8 +146,10 @@ export default function App() {
   useEffect(() => {
     if (!session || !supabase) return;
     let alive = true; setMembershipLoading(true);
-    supabase.from('user_memberships').select('plan,status,starts_at,expires_at').eq('user_id', session.user.id).maybeSingle()
-      .then(({data,error}) => { if (!alive) return; setMembership(error ? null : data); setMembershipLoading(false); });
+    Promise.all([
+      supabase.from('user_memberships').select('plan,status,starts_at,expires_at').eq('user_id', session.user.id).maybeSingle(),
+      supabase.from('premium_payment_requests').select('id,method,amount,currency,transaction_reference,status,created_at').eq('user_id', session.user.id).order('created_at', {ascending:false}).limit(10)
+    ]).then(([m,p]) => { if (!alive) return; setMembership(m.error ? null : m.data); setPaymentRequests(p.error ? [] : (p.data || [])); setMembershipLoading(false); });
     return () => { alive = false; };
   }, [session]);
   useEffect(() => { if (page === 1 || page === 2) loadProviderData(selected); }, [page, selected]);
@@ -164,7 +172,21 @@ export default function App() {
     finally { setAuthBusy(false); }
   };
   const signOut = async () => { if (supabase) await supabase.auth.signOut(); setPage(0); };
-  const requestPremium = () => { const subject=encodeURIComponent('Demande d’activation Premium — Aviator Predictor Pro'); const body=encodeURIComponent(`Bonjour,\nJe souhaite demander l’activation Premium pour le compte ${session?.user?.email || ''}.\nMerci.`); window.location.href=`mailto:support@aviatorpredictorpro.example?subject=${subject}&body=${body}`; };
+  const submitPaymentRequest = async (event) => {
+    event.preventDefault(); setPaymentBusy(true); setPaymentError(''); setPaymentMessage('');
+    try {
+      const amount = Number(paymentAmount);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error(lang === 'mg' ? 'Ampidiro ny vola marina.' : 'Saisissez un montant valide.');
+      if (!paymentReference.trim()) throw new Error(lang === 'mg' ? 'Ilaina ny référence transaction.' : 'La référence de transaction est obligatoire.');
+      const {error} = await supabase.from('premium_payment_requests').insert({user_id:session.user.id,method:paymentMethod,amount,currency:'MGA',transaction_reference:paymentReference.trim()});
+      if (error) throw error;
+      setPaymentMessage(lang === 'mg' ? 'Voaray ny fangatahana. Miandry fanamarinana.' : 'Demande enregistrée. En attente de vérification.');
+      setPaymentAmount(''); setPaymentReference('');
+      const {data} = await supabase.from('premium_payment_requests').select('id,method,amount,currency,transaction_reference,status,created_at').eq('user_id',session.user.id).order('created_at',{ascending:false}).limit(10);
+      setPaymentRequests(data || []);
+    } catch(e) { setPaymentError(e.message || 'Erreur.'); }
+    finally { setPaymentBusy(false); }
+  };
   const title = t.nav[page];
   if (!session) return <AuthScreen lang={lang} setLang={setLang} mode={authMode} setMode={setAuthMode} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} busy={authBusy} message={authMessage} error={authError} onSubmit={submitAuth} configured={isSupabaseConfigured}/>;
   const statusFor = id => providerData.find(p => p.id === id)?.status || 'awaiting_official_api';
@@ -185,7 +207,7 @@ export default function App() {
           page === 1 ? <Analysis t={t} selected={selected} setSelected={setSelected} stats={stats} loading={loading} error={apiError} refresh={loadProviderData}/> :
           page === 2 ? <History t={t} selected={selected} setSelected={setSelected} rounds={rounds} loading={loading} error={apiError} refresh={loadProviderData}/> :
           page === 3 ? <Live t={t}/> :
-          page === 4 ? <ApiCenter t={t} health={health} statusFor={statusFor}/> : page === 5 ? <Admin t={t} isAdmin={session.user.app_metadata?.role === 'admin'} email={session.user.email}/> : <Membership t={t} membership={membership} loading={membershipLoading} onRequest={requestPremium}/>}
+          page === 4 ? <ApiCenter t={t} health={health} statusFor={statusFor}/> : page === 5 ? <Admin t={t} isAdmin={session.user.app_metadata?.role === 'admin'} email={session.user.email}/> : <Membership t={t} membership={membership} loading={membershipLoading} requests={paymentRequests} method={paymentMethod} setMethod={setPaymentMethod} amount={paymentAmount} setAmount={setPaymentAmount} reference={paymentReference} setReference={setPaymentReference} busy={paymentBusy} message={paymentMessage} error={paymentError} onSubmit={submitPaymentRequest}/>}
         <div className="disclaimer"><CircleHelp size={16}/><span>{t.disclaimer}</span></div>
         <footer className="mainFooter">AVIATOR PREDICTOR PRO <span>•</span> {t.version} <span>•</span> DATA INTEGRITY FIRST</footer>
       </div>
@@ -224,15 +246,29 @@ function History({t, selected, setSelected, rounds, loading, error, refresh}) {
 function Live({t}) { return <section className="panel largePanel"><PanelTitle title={t.live} action="WEBSOCKET · PENDING"/><div className="liveStage"><div className="radar"><div/><div/><Plane size={28}/></div><h2>LIVE MONITOR</h2><p>{t.liveText}</p><Status>{t.notConnected}</Status></div></section>; }
 function ApiCenter({t, health, statusFor}) { return <section className="panel largePanel"><PanelTitle title={t.apiTitle} action="PROVIDER STATUS"/><div className="apiSummary"><div><span>BACKEND</span><b>{health === 'ready' ? 'ONLINE' : 'OFFLINE'}</b></div><div><span>SPRIBE</span><b>{statusFor('SPRIBE')}</b></div><div><span>STUDIO</span><b>{statusFor('STUDIO')}</b></div></div><div className="apiNotice">{t.unavailableApi}. {t.pendingData}.</div></section>; }
 function Admin({t,isAdmin,email}) { return <section className="panel largePanel"><PanelTitle title={t.admin} action="ROLE PROTECTED"/><div className="emptyState"><div className="emptyIcon"><ShieldCheck size={25}/></div><h3>{isAdmin ? 'Administrateur authentifié' : t.adminGate}</h3><p>{isAdmin ? `Session admin active : ${email}. Les opérations sensibles doivent être exécutées côté serveur.` : `Session connectée : ${email}. Votre compte ne possède pas le rôle admin dans les claims sécurisés Supabase.`}</p></div></section>; }
-function Membership({t,membership,loading,onRequest}) {
+function Membership({t,membership,loading,requests,method,setMethod,amount,setAmount,reference,setReference,busy,message,error,onSubmit}) {
   const premium = membership?.plan === 'premium' && membership?.status === 'active' && (!membership.expires_at || new Date(membership.expires_at) > new Date());
-  return <section className="panel largePanel"><PanelTitle title={t.membership} action="ACCOUNT PLAN"/><p className="membershipIntro">{t.membershipText}</p>
+  const mg = t.nav[0] === 'Dashboard';
+  const statusLabel = (s) => s === 'approved' ? (mg?'Nekena':'Approuvée') : s === 'rejected' ? (mg?'Nolavina':'Refusée') : (mg?'Miandry':'En attente');
+  return <section className="panel largePanel"><PanelTitle title={t.membership} action="PREMIUM ACCESS"/><p className="membershipIntro">{t.membershipText}</p>
     <div className={`planCard ${premium?'isPremium':''}`}><div className="planTop"><span className="planIcon"><Crown size={21}/></span><span className="planBadge">{loading?'...':premium?t.premium:t.free}</span></div>
       <h2>{loading?'Chargement…':premium?'Premium':'Free'}</h2><p>{premium?t.premiumDesc:t.planInfo}</p>
       <div className="planMeta"><span>{t.currentPlan}</span><b>{loading?'…':premium?t.active:t.free}</b></div>
       <div className="planMeta"><span>{t.renewAt}</span><b>{membership?.expires_at?new Date(membership.expires_at).toLocaleDateString() : t.notSet}</b></div>
-      {!premium && <button className="premiumRequest" onClick={onRequest}><Crown size={16}/>{t.requestPremium}</button>}
-    </div><p className="apiNotice">{t.upgradeNotice}</p>
+    </div>
+    {!premium && <div className="panel paymentPanel"><PanelTitle title={mg?'Fangatahana Premium':'Demande Premium'} action="MANUAL VERIFICATION"/><p>{mg?'Rehefa vita ny paiement amin’ny fomba efa nankatoavin’ny tompon’andraikitra, fenoy eto ny antsipiriany.':'Après avoir payé par un moyen communiqué par l’administrateur, renseignez les détails ci-dessous.'}</p>
+      <form className="paymentForm" onSubmit={onSubmit}>
+        <label>{mg?'Fomba fandoavana':'Moyen de paiement'}<select value={method} onChange={e=>setMethod(e.target.value)}><option>MVola</option><option>Orange Money</option><option>Yas</option><option>Autre</option></select></label>
+        <label>{mg?'Vola (MGA)':'Montant (MGA)'}<input type="number" min="1" step="1" required value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Ex. 10000"/></label>
+        <label>{mg?'Référence transaction':'Référence de transaction'}<input required value={reference} onChange={e=>setReference(e.target.value)} placeholder="ID / référence du paiement"/></label>
+        <button className="premiumRequest" disabled={busy}>{busy?'...':mg?'Alefa ny fangatahana':'Envoyer la demande'}</button>
+      </form>
+      {message&&<p className="authMessage">{message}</p>}{error&&<p className="authError">{error}</p>}
+    </div>}
+    <div className="panel paymentPanel"><PanelTitle title={mg?'Tantaran’ny fangatahana':'Historique des demandes'} action={`${requests.length} / 10`}/>
+      {requests.length ? requests.map(r=><div className="paymentHistoryRow" key={r.id}><div><b>{r.method} · {Number(r.amount).toLocaleString()} {r.currency}</b><small>{r.transaction_reference} · {new Date(r.created_at).toLocaleString()}</small></div><span className={`paymentStatus ${r.status}`}>{statusLabel(r.status)}</span></div>) : <p className="membershipIntro">{mg?'Tsy mbola misy fangatahana.':'Aucune demande enregistrée.'}</p>}
+    </div>
+    <p className="apiNotice">{t.upgradeNotice} {mg?'Aza mandoa vola raha tsy nahazo toromarika ofisialy avy amin’ny administrateur.':'Ne payez rien sans instructions officielles de l’administrateur. Aucun paiement n’est encaissé automatiquement.'}</p>
   </section>;
 }
 function AuthScreen({lang,setLang,mode,setMode,email,setEmail,password,setPassword,busy,message,error,onSubmit,configured}) {
